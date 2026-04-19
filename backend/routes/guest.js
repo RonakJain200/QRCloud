@@ -29,7 +29,7 @@ router.get('/host-admins', async (req, res) => {
 // Submit Guest Request
 router.post('/requests', async (req, res) => {
     try {
-        const { name, phone, reason, hostId, hostName } = req.body;
+        const { name, phone, reason, hostId, hostName, type } = req.body;
 
         if (!name || !phone || !reason || !hostId || !hostName) {
             return res.status(400).json({ error: 'Missing required fields, including Host selection' });
@@ -41,6 +41,7 @@ router.post('/requests', async (req, res) => {
             reason,
             hostId,
             hostName,
+            type: type || 'guest',
             status: 'pending',
             requested_at: new Date().toISOString()
         });

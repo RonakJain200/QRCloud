@@ -1,31 +1,29 @@
-# Walkthrough - Cloud QR Gate Pass System
+# Feature Update: Custom Delivery Limits and Overstay Tracking
 
-I have successfully built a complete, secure, and premium QR-based entry system.
+## Summary of Changes
 
-## 📽️ Demo & Features
+As per your latest requirements, the system has been updated to handle advanced, dynamic delivery times while strictly alerting the original approving admin.
 
-### 1. Guest Request Flow
-The guest enters their contact details and reason for visit via a sleek, dark-themed interface.
-- [Guest Page](file:///c:/Users/My%20PC/Desktop/QRCloud/frontend/app/page.js)
-- After submission, they are redirected to a polling page to wait for approval.
+1. **Custom Time Limits upon Approval**
+   - **Frontend (`frontend/src/app/admin/page.js`)**: The Admin Dashboard now explicitly displays if an incoming request is a "Guest" or "Delivery". For deliveries, a new "Time Limit (Mins)" input appears (defaulting to 15), giving the Admin full control over how long that specific visit is allowed at approval time.
+   - **Backend (`backend/routes/admin.js`)**: Modified the `/approve` endpoint to ingest this `time_limit` modifier and the `approved_by` marker to track *who* let the delivery guy in!
 
-### 2. Admin Management
-Admins can manage requests and oversee the entire system.
-- [Admin Dashboard](file:///c:/Users/My%20PC/Desktop/QRCloud/frontend/app/admin/page.js): Single-click approval that generates a secure JWT QR token.
-- [Super Admin Panel](file:///c:/Users/My%20PC/Desktop/QRCloud/frontend/app/super-admin/page.js): Real-time gate logs and admin user management.
+2. **Active Delivery Detection**
+   - **Backend Integration**: Created `GET /active-deliveries` inside `admin.js`. This strictly polls for `qr_tokens` where `type === 'delivery'`, `scanned_in === true`, `scanned_out === false`, and `approved_by === req.admin.id`. This ensures the active session is ONLY queried and reported to the exact admin who authorized the drop-off.
+   - **Frontend Dashboard Sections**: Implemented a real-time tracking banner under a new **"Active Deliveries"** section. These cards display exactly how long the delivery person has been authorized and their current running time inside the building!
 
-### 3. Gate Scanner (Python Integration)
-The camera module provides real-time feedback.
-- [Camera Scanner](file:///c:/Users/My%20PC/Desktop/QRCloud/scanner/camera_scanner.py)
-- Features bounding-box detection and color-coded "Granted/Denied" visual overrides.
+3. **In-Flight Extensions & Overstay Protocol**
+   - Before a limit is breached, the Admin can manually hit a quick **"+10 Mins"** module extension from the Active Deliveries card.
+   - Once a limit is formally breached, a red pulsing **OVERSTAY ALERT** activates on the card.
+   - It prompts: "Has the delivery person left? If not, why?", alongside an input text box to denote the *Reason for delay...*
+   - Once the Admin provides the context, they can choose to **"Extend +15 Mins"** or **"Extend +30 Mins"**.
+   - **Backend Extension (`POST /extend-time`)**: This endpoint successfully processes these interactions by bumping the token's `time_limit` upward and storing the Admin's justification string straight into `gate_logs` for robust security auditing!
 
-## 🔒 Security Measures
-- **JWT Signing**: All QR codes are signed with a server-side secret.
-- **Expiry**: Tokens automatically expire after 30 minutes.
-- **Single-Use**: Once scanned, a token is marked as `used: true` in Firestore, preventing reuse.
-- **Full Logging**: Every attempt (successful or failed) is logged with a timestamp and reason.
+4. **Dynamic Validation (`backend/routes/verify.js`)**
+   - The validation route was updated to measure Scan-Outs dynamically via `qrData.time_limit` rather than fixed constants.
 
-## ✅ Verification Results
-- **Backend**: Successfully initializes Firestore collections and handles JWT verification.
-- **Frontend**: Responsive Next.js application with real-time status updates via polling.
-- **Integration**: Scanner successfully communicates with the backend to unlock the "Gate".
+## Verification
+1. Login to the **Admin Dashboard** and wait for a new **Delivery** request.
+2. Edit the Time Limit to `1 minute`, then hit **Approve**.
+3. Scan that token at the gate to start the timer.
+4. Watch your Admin Dashboard! After one minute, the OVERSTAY ALERT container will visually trigger, asking you for context. Provide a reason, click +15 mins, and observe the alert resolving itself organically!

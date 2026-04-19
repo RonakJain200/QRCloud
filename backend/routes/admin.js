@@ -118,7 +118,7 @@ router.get('/requests', requireAuth, async (req, res) => {
 // Approve Request
 router.post('/approve', requireAuth, async (req, res) => {
     try {
-        const { request_id } = req.body;
+        const { request_id, time_limit } = req.body;
         if (!request_id) return res.status(400).json({ error: 'Missing request_id' });
 
         const guestRef = db.collection('guests').doc(request_id);
@@ -153,7 +153,12 @@ router.post('/approve', requireAuth, async (req, res) => {
             jwt_token: token,
             issued_at: admin.firestore.Timestamp.fromDate(new Date()),
             expires_at: admin.firestore.Timestamp.fromDate(new Date(expires * 1000)),
-            used: false
+            scanned_in: false,
+            scanned_out: false,
+            type: guestData.type || 'guest',
+            time_limit: time_limit ? parseInt(time_limit) : 15,
+            approved_by: req.admin.id,
+            guest_name: guestData.name
         });
 
         await batch.commit();
@@ -161,6 +166,53 @@ router.post('/approve', requireAuth, async (req, res) => {
         res.json({ message: 'Request approved', token });
     } catch (error) {
         console.error('Error approving request:', error);
+        res.status(500).json({ error: 'Internal server error' });
+    }
+});
+
+// Get active deliveries for the current admin
+router.get('/active-deliveries', requireAuth, async (req, res) => {
+    try {
+        const snapshot = await db.collection('qr_tokens')
+            .where('approved_by', '==', req.admin.id)
+            .where('type', '==', 'delivery')
+            .where('scanned_in', '==', true)
+            .where('scanned_out', '==', false)
+            .get();
+
+        const deliveries = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+        res.json(deliveries);
+    } catch (error) {
+        console.error('Error fetching active deliveries:', error);
+        res.status(500).json({ error: 'Internal server error' });
+    }
+});
+
+// Extend Delivery Time Limit
+router.post('/extend-time', requireAuth, async (req, res) => {
+    try {
+        const { token_id, add_mins, reason } = req.body;
+        if (!token_id || !add_mins) return res.status(400).json({ error: 'Missing parameters' });
+
+        const tokenRef = db.collection('qr_tokens').doc(token_id);
+        const tokenDoc = await tokenRef.get();
+        if (!tokenDoc.exists) return res.status(404).json({ error: 'Token not found' });
+
+        const newLimit = (tokenDoc.data().time_limit || 15) + parseInt(add_mins);
+        await tokenRef.update({ time_limit: newLimit });
+
+        // Log the extension
+        await db.collection('gate_logs').add({
+            request_id: tokenDoc.data().request_id,
+            scan_time: admin.firestore.Timestamp.fromDate(new Date()),
+            result: 'granted',
+            reason: `Time limit extended by ${add_mins} mins. Reason: ${reason || 'Admin overrides'}`,
+            device_id: 'SYSTEM_ADMIN'
+        });
+
+        res.json({ message: 'Time extended successfully', new_limit: newLimit });
+    } catch (error) {
+        console.error('Error extending time:', error);
         res.status(500).json({ error: 'Internal server error' });
     }
 });

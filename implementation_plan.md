@@ -1,34 +1,60 @@
-# Implementation Plan - Cloud QR Gate Pass System
+# Deploying QRCloud to Google Cloud with CI/CD
 
-Building a QR-based entry system divided into 4 main parts, starting with the Backend.
+## High-Level Architecture Overview
 
-## Proposed Changes
+Here is exactly how your deployment and cloud architecture will look once we set it up. We will use **GitHub Actions** as the bridge between your code and **Google Cloud Run**.
 
-### Part 1: Backend (Node.js/Express)
-- [NEW] `backend/server.js`: Main entry point.
-- [NEW] `backend/firebase-config.js`: Firebase Admin SDK initialization.
-- [NEW] `backend/services/jwt_service.js`: JWT signing and verification.
-- [NEW] `backend/routes/guest.js`: Endpoints for guest submissions.
-- [NEW] `backend/routes/admin.js`: Endpoints for request approval and QR generation.
-- [NEW] `backend/routes/verify.js`: Verification endpoint for the gate scanner.
+```mermaid
+flowchart TD
+    subgraph Local Environment
+        A[Developer Laptop] -- `git push` --> B(GitHub Repository)
+    end
 
-### Part 2: Frontend (Next.js)
-- [NEW] `frontend/components/GuestForm.js`: Component for guest requests.
-- [NEW] `frontend/pages/admin.js`: Admin dashboard.
-- [NEW] `frontend/pages/super-admin.js`: Super Admin management.
+    subgraph CI/CD Pipeline (GitHub Actions)
+        B -- Triggers Workflow --> C{Build Phase}
+        C -- Reads Code & Dockerfiles --> D[Build Docker Images]
+        D -- Securely Authenticates --> E[Push to GCP Artifact Registry]
+    end
 
-### Part 3: Camera Scanner (Python)
-- [NEW] `scanner/camera_scanner.py`: QR code scanning and verification.
+    subgraph Google Cloud Platform (GCP)
+        E --> F[(Artifact Registry)]
+        F -- Triggers Release --> G{Deploy Phase}
+        G --> H[Cloud Run: Backend API]
+        G --> I[Cloud Run: Frontend Next.js]
+    end
+    
+    subgraph GCP Environment & Secrets
+        J[(Google Secret Manager)] -. Injects .env & Keys .-> H
+        J -. Injects .env .-> I
+    end
 
-### Part 4: Integration
-- [NEW] `README.md`: Setup and deployment instructions.
+    H <--> K[(Firebase/Firestore DB)]
+```
 
-## Verification Plan
+### What does this mean for you?
+1. **Zero-Downtime Updates:** Whenever you type `git push origin main`, GitHub will securely zip up your code into a "shipping container" (Docker Image).
+2. **Auto-Scaling Infrastructure:** Cloud Run spins up multiple copies of your app if 1,000 visitors arrive at once, but automatically shuts down to 0 servers (costing you $0) if no one is visiting in the middle of the night.
+3. **Complete Security:** Your `serviceAccountKey.json` and `.env` passwords will never be visible on GitHub. We will store them deep inside Google Secret Manager or GitHub Secrets, where they are injected invisibly at runtime.
 
-### Automated Tests
-- `npm test` for JWT validation and QR payload structure.
+---
 
-### Manual Verification
-1. Mock a guest request via Postman/Curl.
-2. Verify Admin approval triggers QR data generation in Firestore.
-3. Test scanned token against the `/verify` endpoint.
+## Step-by-Step Setup Plan
+
+If this architecture looks good to you, I will orchestrate the setup in the exact following order:
+
+### 1. Code Preparation (What I will do for you)
+- I will commit our recent "Overstay Feature" changes to a new branch (e.g., `feature/overstay-limits`).
+- I will create a `Dockerfile` inside `/backend` and `/frontend`.
+- I will create the GitHub Actions workflow file `.github/workflows/deploy.yml`.
+
+### 2. Cloud Configuration (What you will do)
+- You will go to **Google Cloud Console**, create a Project, and enable the **Cloud Run** and **Artifact Registry** APIs.
+- You will create a **Service Account** in Google Cloud and generate a key (so GitHub is allowed to talk to Google Cloud).
+- You will go to your GitHub repository -> Settings -> Secrets, and paste in the Service Account Key, your `.env` variables, and the contents of your `serviceAccountKey.json`.
+
+---
+
+## Ready to Proceed?
+To start building this out, I just need you to answer:
+1. **Are you okay keeping this codebase on GitHub to utilize GitHub Actions?**
+2. **Do you want me to automatically run the `git` commands right now to lock in our new delivery features?**
