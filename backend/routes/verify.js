@@ -6,6 +6,14 @@ const { verifyToken } = require('../services/jwt_service');
 // Verify QR Token
 router.post('/verify', async (req, res) => {
     try {
+        const scannerKey = req.headers['x-scanner-api-key'];
+        const validKey = process.env.SCANNER_API_KEY;
+
+        if (!scannerKey || scannerKey !== validKey) {
+            console.warn(`Unauthorized scan attempt from ${req.ip}`);
+            return res.status(401).json({ error: 'Unauthorized: Invalid Scanner API Key' });
+        }
+
         const { token } = req.body;
         if (!token) return res.status(400).json({ error: 'No token provided' });
 

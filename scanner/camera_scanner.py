@@ -1,10 +1,20 @@
+import os
 import cv2
 import requests
 import time
 from pyzbar.pyzbar import decode, ZBarSymbol
+from dotenv import load_dotenv
+
+# Load environment variables from .env file
+load_dotenv()
 
 # Configuration
-API_URL = "http://localhost:5000/api/gate/verify"
+API_URL = os.getenv("API_URL", "http://localhost:5000/api/gate/verify")
+API_KEY = os.getenv("SCANNER_API_KEY")
+
+if not API_KEY:
+    print("[!] Warning: SCANNER_API_KEY not set. Verification will fail.")
+
 COOLDOWN_SECONDS = 3
 SCAN_INTERVAL = 5 # Scan every 5th frame to save CPU
 processed_tokens = {} # token -> expiry_time
@@ -20,7 +30,8 @@ def verify_token(token):
         return {"access": "IGNORE"} 
 
     try:
-        response = requests.post(API_URL, json={"token": token}, timeout=5)
+        headers = {"X-SCANNER-API-KEY": API_KEY}
+        response = requests.post(API_URL, json={"token": token}, headers=headers, timeout=5)
         return response.json()
     except Exception as e:
         return {"error": str(e), "access": "DENIED", "reason": "Server Unreachable"}
@@ -28,12 +39,17 @@ def verify_token(token):
 def main():
     # Initialize camera
     cap = cv2.VideoCapture(0)
+    
+    # Set higher resolution for better QR detection
+    cap.set(cv2.CAP_PROP_FRAME_WIDTH, 1280)
+    cap.set(cv2.CAP_PROP_FRAME_HEIGHT, 720)
+    
     if not cap.isOpened():
         print("[!] Error: Could not open camera.")
         return
 
     global overlay_timer, overlay_text, overlay_color
-    print("[*] Gate Scanner Started. Press 'q' to quit.")
+    print("[*] Gate Scanner Started. High-Res Mode. Press 'q' to quit.")
     
     frame_count = 0
 
@@ -45,14 +61,21 @@ def main():
         frame_count += 1
         h, w, _ = frame.shape
 
-        # Scan for QR codes (ONLY EVERY N-th FRAME)
+        # Scan for QR codes (Scan every 2nd frame for better responsiveness)
         qr_codes = []
-        if frame_count % SCAN_INTERVAL == 0:
+        if frame_count % 2 == 0:
             qr_codes = decode(frame, symbols=[ZBarSymbol.QRCODE])
 
         for qr in qr_codes:
             token = qr.data.decode('utf-8')
             
+            # Draw bounding box around detected QR
+            points = qr.polygon
+            if len(points) > 0:
+                pts = [ (p.x, p.y) for p in points ]
+                for i in range(len(pts)):
+                    cv2.line(frame, pts[i], pts[(i+1)%len(pts)], (255, 0, 0), 3)
+
             # Check cooldown
             current_time = time.time()
             if token in processed_tokens and current_time < processed_tokens[token]:

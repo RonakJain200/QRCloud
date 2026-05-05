@@ -1,0 +1,39 @@
+name: Security Scan
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  security-scan:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Backend Security Scan
+        working-directory: ./backend
+        run: |
+          npm install
+          npm audit --audit-level=high
+
+      - name: Frontend Security Scan
+        working-directory: ./frontend
+        run: |
+          npm install
+          npm audit --audit-level=high
+
+      - name: Python Security Scan (Scanner)
+        uses: snyk/actions/python@master
+        env:
+          SNYK_TOKEN: ${{ secrets.SNYK_TOKEN }}
+        with:
+          command: test
+          args: --file=scanner/camera_scanner.py
+        continue-on-error: true
